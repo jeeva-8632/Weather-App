@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Simple Weather App</title>
+  <style>
+    :root{
+      --bg:#0f172a;
+      --card:#0b1220;
+      --accent:#3b82f6;
+      --muted:#94a3b8;
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#071124 0%, #05263f 100%);
+      color: #e6eef8;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .card{
+      width:100%;
+      max-width:520px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      border-radius:16px;
+      padding:20px;
+      box-shadow: 0 6px 30px rgba(2,6,23,0.6);
+      border:1px solid rgba(255,255,255,0.03);
+    }
+    header{
+      display:flex;
+      align-items:center;
+      gap:12px;
+      margin-bottom:8px;
+    }
+    header h1{font-size:20px;margin:0}
+    .controls{
+      display:flex;
+      gap:8px;
+      margin-top:12px;
+    }
+    input[type="search"]{
+      flex:1;
+      padding:10px 12px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,0.06);
+      background:transparent;
+      color:inherit;
+      outline:none;
+      font-size:14px;
+    }
+    button{
+      padding:10px 12px;
+      border-radius:10px;
+      border:0;
+      background:var(--accent);
+      color:white;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .meta{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      margin-top:18px;
+    }
+    .temp{
+      font-size:46px;
+      font-weight:700;
+      line-height:1;
+    }
+    .desc{color:var(--muted);margin-top:6px}
+    .small{font-size:13px;color:var(--muted)}
+    .icon{
+      font-size:48px;
+      text-align:center;
+    }
+    .info-grid{
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:10px;
+      margin-top:14px;
+    }
+    .info-card{
+      background:rgba(255,255,255,0.02);
+      padding:10px;
+      border-radius:8px;
+      text-align:center;
+      font-size:13px;
+    }
+    .hint{margin-top:12px;color:var(--muted);font-size:13px}
+    .error{margin-top:10px;color:#ffb4b4}
+    footer{margin-top:14px;font-size:12px;color:var(--muted);text-align:center}
+    @media (max-width:520px){
+      .temp{font-size:38px}
+      .icon{font-size:40px}
+    }
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <header>
+      <div style="display:flex;flex-direction:column">
+        <h1>Weather App</h1>
+        <div class="small">Search city or use your location</div>
+      </div>
+    </header>
+
+    <div class="controls">
+      <input id="cityInput" type="search" placeholder="e.g. Chennai, London" aria-label="city" />
+      <button id="searchBtn">Search</button>
+      <button id="locBtn" title="Use browser location">📍</button>
+    </div>
+
+    <section id="result" style="margin-top:18px;display:none;">
+      <div class="meta">
+        <div>
+          <div id="place" style="font-weight:600">City, Country</div>
+          <div class="desc" id="weatherDesc">Description</div>
+        </div>
+        <div style="text-align:right">
+          <div class="icon" id="weatherIcon">☀️</div>
+          <div class="small">Local time: <span id="localTime">--:--</span></div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:20px;margin-top:10px">
+        <div class="temp" id="temp">--°C</div>
+        <div style="flex:1">
+          <div class="info-grid">
+            <div class="info-card">Wind<br><strong id="wind">-- m/s</strong></div>
+            <div class="info-card">Direction<br><strong id="windDir">--°</strong></div>
+            <div class="info-card">Pressure<br><strong id="pressure">-- hPa</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hint">Data courtesy of Open-Meteo (no API key required)</div>
+    </section>
+
+    <div id="error" class="error" role="alert" style="display:none"></div>
+
+    <!-- <footer>Built with HTML, CSS &amp; vanilla JS</footer> -->
+  </main>
+
+  <script>
+    // Simple weather app using Open-Meteo and Open-Meteo geocoding (no API key)
+    const searchBtn = document.getElementById('searchBtn');
+    const locBtn = document.getElementById('locBtn');
+    const cityInput = document.getElementById('cityInput');
+    const result = document.getElementById('result');
+    const placeEl = document.getElementById('place');
+    const weatherDescEl = document.getElementById('weatherDesc');
+    const tempEl = document.getElementById('temp');
+    const weatherIconEl = document.getElementById('weatherIcon');
+    const windEl = document.getElementById('wind');
+    const windDirEl = document.getElementById('windDir');
+    const pressureEl = document.getElementById('pressure');
+    const localTimeEl = document.getElementById('localTime');
+    const errorEl = document.getElementById('error');
+
+    searchBtn.addEventListener('click', ()=>{
+      const q = cityInput.value.trim();
+      if(!q){ showError('Please enter a city name.'); return; }
+      searchByCity(q);
+    });
+
+    cityInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') searchBtn.click(); });
+
+    locBtn.addEventListener('click', ()=>{
+      if(!navigator.geolocation){ showError('Geolocation not supported in this browser.'); return; }
+      navigator.geolocation.getCurrentPosition((pos)=>{
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        fetchWeather(lat, lon, 'Current location');
+      }, (err)=>{ showError('Could not get location. Make sure to allow location access.'); });
+    });
+
+    function showError(msg){
+      errorEl.style.display='block';
+      errorEl.textContent = msg;
+      setTimeout(()=> errorEl.style.display='none', 5000);
+    }
+
+    async function searchByCity(city){
+      try{
+        errorEl.style.display='none';
+        // Geocoding
+        const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=5`;
+        const geoResp = await fetch(geoUrl);
+        if(!geoResp.ok) throw new Error('Geocoding request failed');
+        const geo = await geoResp.json();
+        if(!geo.results || geo.results.length===0) { showError('City not found. Try a different name.'); return; }
+        const best = geo.results[0];
+        fetchWeather(best.latitude, best.longitude, `${best.name}${best.admin1 ? ', ' + best.admin1 : ''}, ${best.country}`);
+      }catch(err){ console.error(err); showError('Failed to search city.'); }
+    }
+
+    async function fetchWeather(lat, lon, placeName){
+      try{
+        // current weather with timezone auto
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&hourly=pressure_msl&timezone=auto`;
+        const r = await fetch(url);
+        if(!r.ok) throw new Error('Weather request failed');
+        const data = await r.json();
+        if(!data.current_weather) { showError('Weather data unavailable.'); return; }
+        const cw = data.current_weather;
+        // Open-Meteo uses 'temperature' in Celsius. Windspeed m/s
+        placeEl.textContent = placeName;
+        tempEl.textContent = Math.round(cw.temperature) + '°C';
+        weatherDescEl.textContent = weatherCodeToText(cw.weathercode);
+        weatherIconEl.textContent = weatherCodeToEmoji(cw.weathercode);
+        windEl.textContent = (cw.windspeed ?? '--') + ' m/s';
+        windDirEl.textContent = (cw.winddirection ?? '--') + '°';
+        // pressure: open-meteo returns hourly pressure in separate array -- approximate by nearest hour if available
+        if(data.hourly && data.hourly.pressure_msl && data.hourly.time){
+          // find closest index to current time
+          const nowISO = data.current_weather.time;
+          const idx = data.hourly.time.indexOf(nowISO);
+          if(idx>=0){ pressureEl.textContent = (data.hourly.pressure_msl[idx] ?? '--') + ' hPa'; }
+          else pressureEl.textContent = '-- hPa';
+        }else{
+          pressureEl.textContent = '-- hPa';
+        }
+        // local time from timezone-aware API
+        localTimeEl.textContent = data.timezone ? new Date().toLocaleString('en-US',{timeZone: data.timezone, hour: '2-digit', minute: '2-digit'}) : cw.time;
+
+        result.style.display = 'block';
+      }catch(err){ console.error(err); showError('Failed to fetch weather.'); }
+    }
+
+    // Minimal mapping of weather codes to description & emoji (from WMO / Open-Meteo)
+    function weatherCodeToText(code){
+      // codes: https://open-meteo.com/en/docs#api_form
+      const map = {
+        0: 'Clear sky',
+        1: 'Mainly clear',
+        2: 'Partly cloudy',
+        3: 'Overcast',
+        45: 'Fog', 48: 'Depositing rime fog',
+        51: 'Light drizzle', 53: 'Moderate drizzle', 55: 'Dense drizzle',
+        56: 'Light freezing drizzle', 57: 'Dense freezing drizzle',
+        61: 'Slight rain', 63: 'Moderate rain', 65: 'Heavy rain',
+        66: 'Light freezing rain', 67: 'Heavy freezing rain',
+        71: 'Slight snow fall', 73: 'Moderate snow fall', 75: 'Heavy snow fall',
+        77: 'Snow grains',
+        80: 'Slight rain showers', 81: 'Moderate rain showers', 82: 'Violent rain showers',
+        85: 'Slight snow showers', 86: 'Heavy snow showers',
+        95: 'Thunderstorm', 96: 'Thunderstorm with slight hail', 99: 'Thunderstorm with heavy hail'
+      };
+      return map[code] ?? 'Weather';
+    }
+    function weatherCodeToEmoji(code){
+      const sunny = '☀️';
+      const cloudy = '⛅';
+      const overcast = '☁️';
+      const rain = '🌧️';
+      const snow = '❄️';
+      const fog = '🌫️';
+      const thunder = '⛈️';
+      if(code === 0) return sunny;
+      if([1,2].includes(code)) return cloudy;
+      if(code === 3) return overcast;
+      if([45,48].includes(code)) return fog;
+      if([51,53,55,61,63,65,80,81,82].includes(code)) return rain;
+      if([56,57,66,67,71,73,75,77,85,86].includes(code)) return snow;
+      if([95,96,99].includes(code)) return thunder;
+      return 'ℹ️';
+    }
+
+    // Example: show Chennai on load
+    (function init(){
+      // optional: show a sample city
+      cityInput.value = 'Chennai';
+      auto-search
+      //searchByCity(cityInput.value);
+    })();
+  </script>
+</body>
+</html>
